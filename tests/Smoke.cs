@@ -211,8 +211,9 @@ static class Smoke {
                     }
                 Check(green > 10000 && bright > 20, "动态壁纸和它上面的雪花同时可见 green=" + green + " snow=" + bright);
             }
-            Check(!wall.HasExited, "动态壁纸运行正常");
-            wall.Kill(); wall.WaitForExit();
+            Check(!wall.HasExited, "动态壁纸运行正常" + (wall.HasExited ? "，退出码 " + wall.ExitCode : ""));
+            if (!wall.HasExited) wall.Kill();
+            wall.WaitForExit();
         }
         Thread.Sleep(500);
 

@@ -25,12 +25,13 @@ if(WIN32)
     target_link_libraries(TaskbarSnow PRIVATE
         comctl32 d2d1 d3d11 dcomp dwmapi dxgi shcore shell32 wtsapi32)
 
-    add_executable(fake_wallpaper WIN32 tests/fake_wallpaper.cpp)
+    add_executable(fake_wallpaper WIN32 tests/fake_wallpaper.cpp tests/fake_wallpaper.rc)
     target_compile_definitions(fake_wallpaper PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00 NTDDI_VERSION=0x0A000003)
     target_link_libraries(fake_wallpaper PRIVATE d3d11 dxgi)
 
     if(MSVC)
         target_link_options(TaskbarSnow PRIVATE /MANIFEST:NO)
+        target_link_options(fake_wallpaper PRIVATE /MANIFEST:NO)
     else()
         target_link_options(TaskbarSnow PRIVATE -municode -static -s)
         target_link_options(fake_wallpaper PRIVATE -municode -static)
