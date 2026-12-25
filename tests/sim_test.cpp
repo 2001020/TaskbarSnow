@@ -87,7 +87,7 @@ int main() {
             landed += s.landed == 0.0f;
         }
     }
-    CHECK(f.Flakes().size() == count && count > 200 && count < 500);
+    CHECK(f.Flakes().size() == count && count > 400 && count < 700);
     CHECK(landed > 200);
 
     std::printf(failures ? "%d failures\n" : "all passed\n", failures);

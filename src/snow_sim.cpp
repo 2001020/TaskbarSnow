@@ -107,7 +107,7 @@ void FlakeField::Init(int width, int ground, float scale, bool fromTop, uint32_t
     time_ = 0;
 
     const float area = (width_ / scale) * (ground_ / scale);
-    flakes_.assign(static_cast<size_t>(std::clamp(area / 6000.0f, 40.0f, 1200.0f)), Flake{});
+    flakes_.assign(static_cast<size_t>(std::clamp(area / 3600.0f, 60.0f, 1500.0f)), Flake{});
     for (Flake& f : flakes_) {
         Spawn(f);
         f.y = fromTop ? Rand(-ground_, 0.0f) : Rand(0.0f, ground_ * 0.9f);
@@ -117,7 +117,7 @@ void FlakeField::Init(int width, int ground, float scale, bool fromTop, uint32_t
 void FlakeField::Spawn(Flake& f) {
     f = Flake{};
     const float depth = Rand(0.0f, 1.0f);  // 0 为远景，1 为近景
-    f.radius = Mix(0.8f, 2.1f, depth * depth) * Rand(0.9f, 1.1f);
+    f.radius = Mix(1.0f, 2.6f, depth * depth) * Rand(0.9f, 1.1f);
     f.alpha = Mix(0.5f, 0.95f, depth) * Rand(0.85f, 1.0f);
     f.softness = 1.0f - depth;
     f.radius *= scale_;

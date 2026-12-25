@@ -34,6 +34,11 @@ jobs:
           name: TaskbarSnow
           path: build/Release/TaskbarSnow.exe
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fake-wallpaper
+          path: build/Release/fake_wallpaper.exe
+          if-no-files-found: error
 
   smoke:
     needs: build
@@ -49,6 +54,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: TaskbarSnow
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: fake-wallpaper
           path: dist
       - name: 真实桌面测试
         shell: cmd

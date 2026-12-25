@@ -25,11 +25,7 @@ static class Smoke {
     [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32")] static extern int GetWindowLong(IntPtr h, int i);
-    [DllImport("user32")] static extern int SetWindowLong(IntPtr h, int i, int v);
     [DllImport("user32")] static extern bool ShowWindow(IntPtr h, int c);
-    [DllImport("user32")] static extern IntPtr SetParent(IntPtr h, IntPtr p);
-    [DllImport("user32")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f);
-    [DllImport("user32")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint k, byte a, uint f);
     [DllImport("user32")] static extern IntPtr WindowFromPoint(Point p);
     [DllImport("user32")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
@@ -197,24 +193,27 @@ static class Smoke {
         Check(GetForegroundWindow() == fg, "启动后前台窗口不变");
         Check(Class(WindowFromPoint(center)) == hit && hit != "TaskbarSnowLayer", "鼠标穿透雪层，命中 " + hit);
 
-        // 模拟在本程序之后启动的 Wallpaper Engine。
-        var wall = Helper("fakewall");
-        IntPtr fake = IntPtr.Zero;
-        Check(WaitFor(() => { fake = FindFake(); return fake != IntPtr.Zero; }, 8000), "模拟的动态壁纸已就位");
-        Check(WaitFor(() => UnderIcons(Layers()[0]) && Above(Layers()[0], fake), 4000), "雪层回到动态壁纸之上、图标之下");
-        Dump();
-        Thread.Sleep(10000);
-        using (var b = Shot("layers-1-wallpaper-engine")) {
-            int bright = 0, green = 0;
-            for (int y = 100; y < ground - 80; y += 2)
-                for (int x = screen.Width / 3; x < screen.Width; x += 2) {
-                    var c = b.GetPixel(x, y);
-                    if (c.GetBrightness() > 0.6) bright++;
-                    if (c.G > c.B + 30) green++;
-                }
-            Check(green > 10000 && bright > 20, "动态壁纸和它上面的雪花同时可见 green=" + green + " snow=" + bright);
+        // 模拟在本程序之后启动、抢占雪层上方位置的 Wallpaper Engine，覆盖两种呈现方式。
+        foreach (string mode in new[] { "flip", "blt" }) {
+            var wall = Process.Start(Path.Combine(Path.GetDirectoryName(exe), "fake_wallpaper.exe"), mode);
+            IntPtr fake = IntPtr.Zero;
+            Check(WaitFor(() => (fake = FindFake()) != IntPtr.Zero, 8000), mode + " 动态壁纸已就位");
+            Check(WaitFor(() => UnderIcons(Layers()[0]) && Above(Layers()[0], fake), 4000), "雪层回到动态壁纸之上、图标之下");
+            if (mode == "flip") Dump();
+            Thread.Sleep(mode == "flip" ? 7000 : 2500);
+            using (var b = Shot("layers-1-wallpaper-" + mode)) {
+                int bright = 0, green = 0;
+                for (int y = 100; y < ground - 80; y += 2)
+                    for (int x = screen.Width / 3; x < screen.Width; x += 2) {
+                        var c = b.GetPixel(x, y);
+                        if (c.GetBrightness() > 0.6) bright++;
+                        if (c.G > c.B + 30) green++;
+                    }
+                Check(green > 10000 && bright > 20, "动态壁纸和它上面的雪花同时可见 green=" + green + " snow=" + bright);
+            }
+            Check(!wall.HasExited, "动态壁纸运行正常");
+            wall.Kill(); wall.WaitForExit();
         }
-        wall.Kill(); wall.WaitForExit();
         Thread.Sleep(500);
 
         int frames = DistinctFrames(2000);
@@ -330,21 +329,6 @@ static class Smoke {
         Check(app.WaitForExit(5000), "退出命令生效");
     }
 
-    // 以 Wallpaper Engine 的方式把窗口放进桌面层，并抢占雪层上方的位置。
-    static void FakeWall() {
-        var f = new Form { FormBorderStyle = FormBorderStyle.None, Text = "SmokeWallpaper", BackColor = Color.FromArgb(20, 84, 40), ShowInTaskbar = false };
-        IntPtr h = f.Handle, view = DefView(), progman = FindWindow("Progman", null);
-        bool raised = GetAncestor(view, 1) == progman;
-        IntPtr parent = raised ? progman : FindWindowEx(IntPtr.Zero, GetAncestor(view, 1), "WorkerW", null);
-        SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x80000);
-        SetLayeredWindowAttributes(h, 0, 255, 2);
-        SetWindowLong(h, -16, (GetWindowLong(h, -16) & 0x7FFFFFFF) | 0x40000000);
-        SetParent(h, parent);
-        SetWindowPos(h, raised ? view : IntPtr.Zero, 0, 0, screen.Width, screen.Height, 0x10 | 0x40);
-        Application.Run();
-        GC.KeepAlive(f);
-    }
-
     // 半透明窗口，便于在截图中看到下方的积雪是否隐藏。
     static void Cover(string kind) {
         var f = new Form { Text = "SmokeCover", BackColor = Color.Black, Opacity = 0.3 };
@@ -358,7 +342,6 @@ static class Smoke {
         SetProcessDPIAware();
         screen = Screen.PrimaryScreen.Bounds;
         ground = Screen.PrimaryScreen.WorkingArea.Bottom;
-        if (a[0] == "fakewall") { FakeWall(); return 0; }
         if (a[0] == "cover") { Cover(a[1]); return 0; }
 
         Console.OutputEncoding = Encoding.UTF8;

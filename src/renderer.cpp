@@ -20,7 +20,7 @@ namespace {
 constexpr float kDriftHeight = 50.0f;       // 积雪上限，96 DPI 下的像素
 constexpr double kMinFrameSeconds = 0.0125; // 高刷新率屏幕上隔帧绘制，约 60 到 75 帧
 constexpr float kFadeSeconds = 0.3f;
-constexpr int kSpriteSize = 64;
+constexpr int kSpriteSizes[] = {4, 8, 16, 32, 64};
 
 struct Failure {
     HRESULT hr;
@@ -49,7 +49,8 @@ struct Graphics {
     ComPtr<ID2D1Factory1> d2dFactory;
     ComPtr<ID2D1DeviceContext> dc;
     ComPtr<IDCompositionDevice> dcomp;
-    ComPtr<ID2D1Bitmap1> hard, soft;  // 近景和远景两种圆形粒子
+    // 近景和远景两种圆形粒子，各有多级尺寸。贴图与绘制大小接近，移动时才不会闪烁。
+    std::vector<ComPtr<ID2D1Bitmap1>> hard, soft;
 
     Graphics() {
         const UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
@@ -73,29 +74,47 @@ struct Graphics {
 
         Check(DCompositionCreateDevice(dxgi.Get(), IID_PPV_ARGS(&dcomp)));
 
-        hard = MakeSprite(0.55f);
-        soft = MakeSprite(0.0f);
+        for (const int size : kSpriteSizes) {
+            hard.push_back(MakeSprite(size, 0.55f));
+            soft.push_back(MakeSprite(size, 0.0f));
+        }
+    }
+
+    // 选取不小于绘制直径的最小一级贴图。
+    ID2D1Bitmap1* Sprite(const snow::Flake& f, float diameter) const {
+        const auto& levels = f.softness > 0.5f ? soft : hard;
+        size_t i = 0;
+        while (i + 1 < levels.size() && static_cast<float>(kSpriteSizes[i]) < diameter) ++i;
+        return levels[i].Get();
     }
 
     // 白色圆点，core 以内为实心，向外柔和淡出。外缘略带蓝灰，浅色壁纸上也能看清。
-    ComPtr<ID2D1Bitmap1> MakeSprite(float core) {
-        std::vector<uint32_t> px(kSpriteSize * kSpriteSize);
-        for (int y = 0; y < kSpriteSize; ++y) {
-            for (int x = 0; x < kSpriteSize; ++x) {
-                const float half = kSpriteSize / 2.0f;
-                const float r = std::hypot(x + 0.5f - half, y + 0.5f - half) / (half - 1.0f);
-                const float k = std::clamp((r - core) / (1.0f - core), 0.0f, 1.0f);
-                const float a = (1.0f - k) * (1.0f - k) * (1.0f + 2.0f * k);
-                const float tint = k * 0.30f;
-                const auto ch = [&](float target) {
-                    return static_cast<uint32_t>((1.0f + (target - 1.0f) * tint) * a * 255.0f + 0.5f);
-                };
-                px[y * kSpriteSize + x] = static_cast<uint32_t>(a * 255.0f + 0.5f) << 24 |
-                                          ch(0.55f) << 16 | ch(0.68f) << 8 | ch(0.86f);
+    ComPtr<ID2D1Bitmap1> MakeSprite(int size, float core) {
+        constexpr int kSub = 8;  // 每个像素取 8 x 8 个采样点求平均
+        std::vector<uint32_t> px(static_cast<size_t>(size) * size);
+        const float half = size / 2.0f;
+        for (int y = 0; y < size; ++y) {
+            for (int x = 0; x < size; ++x) {
+                float sum[4] = {};
+                for (int i = 0; i < kSub * kSub; ++i) {
+                    const float sx = x + (i % kSub + 0.5f) / kSub - half, sy = y + (i / kSub + 0.5f) / kSub - half;
+                    const float k = std::clamp((std::hypot(sx, sy) / half - core) / (1.0f - core), 0.0f, 1.0f);
+                    const float a = (1.0f - k) * (1.0f - k) * (1.0f + 2.0f * k);
+                    const float tint = k * 0.30f;
+                    sum[0] += a * (1.0f - 0.14f * tint);  // 蓝
+                    sum[1] += a * (1.0f - 0.32f * tint);  // 绿
+                    sum[2] += a * (1.0f - 0.45f * tint);  // 红
+                    sum[3] += a;
+                }
+                uint32_t value = 0;
+                for (int c = 0; c < 4; ++c) {
+                    value |= static_cast<uint32_t>(sum[c] / (kSub * kSub) * 255.0f + 0.5f) << (c * 8);
+                }
+                px[static_cast<size_t>(y) * size + x] = value;
             }
         }
         ComPtr<ID2D1Bitmap1> bitmap;
-        Check(dc->CreateBitmap(D2D1::SizeU(kSpriteSize, kSpriteSize), px.data(), kSpriteSize * 4,
+        Check(dc->CreateBitmap(D2D1::SizeU(size, size), px.data(), size * 4,
                                D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, PixelFormat()), &bitmap));
         return bitmap;
     }
@@ -173,8 +192,7 @@ public:
                 const float r = f.radius * size * (1.25f + 0.35f * f.softness);
                 if (f.y < -r) continue;
                 const float a = f.alpha * visible_ * snow::FlakeField::LandedAlpha(f);
-                dc->DrawBitmap((f.softness > 0.5f ? g_.soft : g_.hard).Get(),
-                               D2D1::RectF(f.x - r, f.y - r, f.x + r, f.y + r), a,
+                dc->DrawBitmap(g_.Sprite(f, r * 2.0f), D2D1::RectF(f.x - r, f.y - r, f.x + r, f.y + r), a,
                                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
             }
             const float bottom = static_cast<float>(layer_->ground);
