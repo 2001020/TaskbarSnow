@@ -29,7 +29,20 @@ struct Slot {
 //   Progman
 //     SHELLDLL_DefView 桌面图标
 //     （Wallpaper Engine 的窗口）
-//     WorkerW          壁纸
+//     WorkerW          壁纸，收到通知后才会出现，此前壁纸由图标层自己绘制
+bool IsRaisedDesktop(HWND progman) {
+    return (GetWindowLongPtrW(progman, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP) != 0;
+}
+
+bool HasWallpaperChild(HWND progman) { return FindWindowExW(progman, nullptr, L"WorkerW", nullptr) != nullptr; }
+
+// 通知资源管理器把壁纸和图标拆成两层。已经拆分时不会有任何影响。
+void SplitDesktop(HWND progman) {
+    DWORD_PTR ignored = 0;
+    SendMessageTimeoutW(progman, 0x052C, 0xD, 0, SMTO_ABORTIFHUNG, 1000, &ignored);
+    SendMessageTimeoutW(progman, 0x052C, 0xD, 1, SMTO_ABORTIFHUNG, 1000, &ignored);
+}
+
 Slot FindSlot() {
     const HWND progman = FindWindowW(L"Progman", nullptr);
     if (!progman) return {};
@@ -37,8 +50,7 @@ Slot FindSlot() {
     const auto locate = [&]() -> Slot {
         const HWND inner = FindWindowExW(progman, nullptr, L"SHELLDLL_DefView", nullptr);
         if (inner) {
-            if (GetWindowLongPtrW(progman, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP) return {progman, inner};
-            return {};
+            return IsRaisedDesktop(progman) ? Slot{progman, inner} : Slot{};
         }
         for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, L"WorkerW", nullptr)) != nullptr;) {
             if (FindWindowExW(w, nullptr, L"SHELLDLL_DefView", nullptr)) {
@@ -49,11 +61,8 @@ Slot FindSlot() {
     };
 
     Slot slot = locate();
-    if (!slot.parent) {
-        // 通知资源管理器把壁纸和图标拆成两层。已经拆分时不会有任何影响。
-        DWORD_PTR ignored = 0;
-        SendMessageTimeoutW(progman, 0x052C, 0xD, 0, SMTO_ABORTIFHUNG, 1000, &ignored);
-        SendMessageTimeoutW(progman, 0x052C, 0xD, 1, SMTO_ABORTIFHUNG, 1000, &ignored);
+    if (!slot.parent || (slot.above && !HasWallpaperChild(progman))) {
+        SplitDesktop(progman);
         slot = locate();
     }
     return slot;
@@ -231,6 +240,11 @@ private:
 
     // Wallpaper Engine 可能在本程序之后启动或重建窗口，保证雪层始终在它上面。
     void KeepOrder() {
+        // 更换壁纸等操作可能让资源管理器收回壁纸层，需要再次通知它拆分。
+        if (slot_.above && !HasWallpaperChild(slot_.parent) && GetTickCount64() - lastSplit_ >= kRetryMilliseconds) {
+            SplitDesktop(slot_.parent);
+            lastSplit_ = GetTickCount64();
+        }
         HWND w = slot_.above ? GetWindow(slot_.above, GW_HWNDNEXT) : GetTopWindow(slot_.parent);
         for (size_t i = 0; i < layers_.size(); ++i) {
             const bool ours = std::any_of(layers_.begin(), layers_.end(), [&](const auto& l) { return l->hwnd == w; });
@@ -246,7 +260,7 @@ private:
     SharedState& state_;
     Slot slot_;
     Scene layers_;
-    ULONGLONG nextAttach_ = 0, lastReorder_ = 0;
+    ULONGLONG nextAttach_ = 0, lastReorder_ = 0, lastSplit_ = 0;
 };
 
 LRESULT CALLBACK LayerProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {

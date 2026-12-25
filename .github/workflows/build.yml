@@ -55,6 +55,16 @@ jobs:
         run: |
           %WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /utf8output /codepage:65001 /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:Smoke.exe tests\Smoke.cs || exit /b 1
           Smoke.exe ${{ matrix.scenario }} dist\TaskbarSnow.exe shots
+      - name: 截图写入日志
+        if: always()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem shots/*.png | ForEach-Object {
+            $m = New-Object IO.MemoryStream
+            [Drawing.Image]::FromFile($_.FullName).Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
+            "IMG $($_.BaseName) $([Convert]::ToBase64String($m.ToArray()))"
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

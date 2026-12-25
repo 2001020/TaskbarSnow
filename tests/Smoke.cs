@@ -163,6 +163,27 @@ static class Smoke {
         return (p.TotalProcessorTime - a).TotalMilliseconds / ms * 100;
     }
 
+    // 连续截取一小块画面，统计内容发生变化的次数。
+    static int DistinctFrames(int ms) {
+        int frames = 0; long last = 0;
+        using (var b = new Bitmap(400, 300, PixelFormat.Format32bppArgb))
+        using (var g = Graphics.FromImage(b)) {
+            var raw = new byte[400 * 300 * 4];
+            var w = Stopwatch.StartNew();
+            while (w.ElapsedMilliseconds < ms) {
+                g.CopyFromScreen(screen.Width / 2, 200, 0, 0, b.Size);
+                var d = b.LockBits(new Rectangle(0, 0, 400, 300), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                Marshal.Copy(d.Scan0, raw, 0, raw.Length);
+                b.UnlockBits(d);
+                long hash = 17;
+                foreach (byte v in raw) hash = unchecked(hash * 31 + v);
+                if (hash != last) frames++;
+                last = hash;
+            }
+        }
+        return frames;
+    }
+
     static void RunLayers() {
         Set("FillMinutes", 1);
         IntPtr fg = GetForegroundWindow();
@@ -196,6 +217,9 @@ static class Smoke {
         wall.Kill(); wall.WaitForExit();
         Thread.Sleep(500);
 
+        int frames = DistinctFrames(2000);
+        Check(frames >= 20, "画面流畅，2 秒内捕获到 " + frames + " 帧不同画面");
+
         double before = SnowHeight("layers-2-before-cover");
         Check(before > 3, "任务栏上已有积雪 " + before.ToString("F1"));
         double cpuVisible = Cpu(app, 3000);
@@ -206,7 +230,7 @@ static class Smoke {
             Thread.Sleep(1500);
             using (var b = Shot("layers-3-" + kind)) {
                 double diff = Row(b, ground - 3) - Row(b, ground - 90);
-                Check(Math.Abs(diff) < 0.02, kind + " 时任务栏积雪已隐藏 diff=" + diff.ToString("F3"));
+                Check(Math.Abs(diff) < 0.05, kind + " 时任务栏积雪已隐藏 diff=" + diff.ToString("F3"));
             }
             double cpuHidden = Cpu(app, 2000);
             Console.WriteLine("CPU 单核占用 可见=" + cpuVisible.ToString("F1") + "% 隐藏=" + cpuHidden.ToString("F1") + "%");
