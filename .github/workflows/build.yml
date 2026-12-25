@@ -82,7 +82,14 @@ jobs:
         with:
           name: TaskbarSnow
           path: dist
+      # Release 可能已由人工以预发布状态创建，此时补上 exe 并转为正式版。
       - name: 发布
-        run: gh release create "$GITHUB_REF_NAME" dist/TaskbarSnow.exe --verify-tag --title "TaskbarSnow $GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --prerelease --title "TaskbarSnow $TAG" --notes-file RELEASE_NOTES.md
+          fi
+          gh release upload "$TAG" dist/TaskbarSnow.exe --clobber
+          gh release edit "$TAG" --prerelease=false --latest
         env:
+          TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}

@@ -37,4 +37,4 @@ cmake -S . -B build -A x64
 cmake --build build --config Release
 ```
 
-成品为 `build/Release/TaskbarSnow.exe`。推送 `v` 开头的标签后，CI 会构建、测试并发布到 Releases。
+成品为 `build/Release/TaskbarSnow.exe`。创建 `v` 开头的标签后，CI 会构建、测试并把 exe 发布到 Releases。
