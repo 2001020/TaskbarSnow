@@ -1,0 +1,52 @@
+#pragma code_page(65001)
+#include <windows.h>
+#include <commctrl.h>
+#include "../src/resource.h"
+
+IDI_APP ICON "app.ico"
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"
+
+LANGUAGE LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED
+
+IDD_SETTINGS DIALOGEX 0, 0, 220, 112
+STYLE DS_SETFONT | DS_FIXEDSYS | DS_CENTER | DS_SETFOREGROUND | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_APPWINDOW
+CAPTION "TaskbarSnow 设置"
+FONT 9, "Microsoft YaHei UI", 400, 0, 1
+BEGIN
+    LTEXT           "从零积满所需时间（分钟）", -1, 12, 15, 112, 10
+    EDITTEXT        IDC_MINUTES, 146, 12, 62, 14, ES_NUMBER | ES_AUTOHSCROLL
+    CONTROL         "", IDC_MINUTES_SPIN, UPDOWN_CLASS, UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS, 0, 0, 0, 0
+    LTEXT           "雪花大小", -1, 12, 41, 60, 10
+    RTEXT           "", IDC_FLAKE_SIZE_LABEL, 168, 41, 40, 10
+    CONTROL         "", IDC_FLAKE_SIZE, TRACKBAR_CLASS, TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, 6, 53, 208, 20
+    DEFPUSHBUTTON   "确定", IDOK, 104, 90, 50, 14
+    PUSHBUTTON      "取消", IDCANCEL, 158, 90, 50, 14
+END
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404B0"
+        BEGIN
+            VALUE "FileDescription", "TaskbarSnow 桌面下雪"
+            VALUE "FileVersion", "1.0.0"
+            VALUE "InternalName", "TaskbarSnow"
+            VALUE "OriginalFilename", "TaskbarSnow.exe"
+            VALUE "ProductName", "TaskbarSnow"
+            VALUE "ProductVersion", "1.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0804, 1200
+    END
+END

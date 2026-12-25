@@ -1,0 +1,12 @@
+#pragma once
+
+#define IDI_APP 1
+#define IDD_SETTINGS 100
+#define IDC_MINUTES 1001
+#define IDC_MINUTES_SPIN 1002
+#define IDC_FLAKE_SIZE 1003
+#define IDC_FLAKE_SIZE_LABEL 1004
+
+#define ID_RESET 201
+#define ID_SETTINGS 202
+#define ID_EXIT 203

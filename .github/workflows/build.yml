@@ -1,0 +1,62 @@
+name: build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: 编译
+        run: |
+          cmake -S . -B build -A x64
+          cmake --build build --config Release --parallel
+      - name: 单元测试
+        run: build/Release/sim_test.exe
+      - name: 检查禁用字符
+        shell: python
+        run: |
+          import pathlib, subprocess, sys
+          bad = chr(0xB7)
+          files = subprocess.check_output(["git", "ls-files"], text=True).split()
+          hits = [f for f in files if not f.endswith(".ico") and bad in pathlib.Path(f).read_text("utf-8")]
+          sys.exit("发现间隔号: " + ", ".join(hits) if hits else 0)
+        env:
+          PYTHONUTF8: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TaskbarSnow
+          path: build/Release/TaskbarSnow.exe
+          if-no-files-found: error
+
+  smoke:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        # 2022 对应 Windows 10 和 11 早期版本的桌面结构，2025 对应 Windows 11 24H2 起的新结构。
+        os: [windows-2022, windows-2025]
+        scenario: [layers, fill, ui]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: TaskbarSnow
+          path: dist
+      - name: 真实桌面测试
+        shell: cmd
+        run: |
+          %WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /utf8output /codepage:65001 /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:Smoke.exe tests\Smoke.cs || exit /b 1
+          Smoke.exe ${{ matrix.scenario }} dist\TaskbarSnow.exe shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}-${{ matrix.scenario }}
+          path: shots
